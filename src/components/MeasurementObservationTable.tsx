@@ -35,20 +35,46 @@ export function MeasurementObservationTable({
 }) {
   const [pending, setPending] = useState<MeasurementRow | null>(null);
   const [isPending, startTransition] = useTransition();
+  // Observação presa ao índice da medição (ID do aparelho), nunca à posição na
+  // lista: desconsiderar/restaurar um horário não pode mover o texto de linha.
+  const [observations, setObservations] = useState<Record<number, string>>(
+    () =>
+      Object.fromEntries(
+        measurements
+          .filter((measurement) => measurement.observation)
+          .map((measurement) => [measurement.index, measurement.observation!]),
+      ),
+  );
+
+  function observationOf(measurement: MeasurementRow): string {
+    return observations[measurement.index] ?? measurement.observation ?? "";
+  }
+
+  function currentObservations(): Record<number, string> {
+    const current: Record<number, string> = {};
+    for (const measurement of measurements) {
+      const text = observationOf(measurement);
+      if (text.trim()) current[measurement.index] = text;
+    }
+    return current;
+  }
+
+  function toggleDiscard(index: number, discarded: boolean) {
+    const notes = currentObservations();
+    startTransition(async () => {
+      await setMeasurementDiscardedAction(sourceFileId, index, discarded, notes);
+    });
+  }
 
   function confirmDiscard() {
     if (!pending) return;
     const index = pending.index;
     setPending(null);
-    startTransition(() => {
-      void setMeasurementDiscardedAction(sourceFileId, index, true);
-    });
+    toggleDiscard(index, true);
   }
 
   function restore(index: number) {
-    startTransition(() => {
-      void setMeasurementDiscardedAction(sourceFileId, index, false);
-    });
+    toggleDiscard(index, false);
   }
 
   const listed = measurements.filter(
@@ -164,13 +190,21 @@ export function MeasurementObservationTable({
                           ? "border-slate-500 bg-slate-600 text-white placeholder:text-slate-300"
                           : "border-slate-300 bg-white"
                       }`}
-                      defaultValue={measurement.observation ?? ""}
+                      autoComplete="off"
                       form={formId}
                       maxLength={240}
                       name={`observation_${measurement.index}`}
+                      onChange={(event) => {
+                        const { value } = event.target;
+                        setObservations((previous) => ({
+                          ...previous,
+                          [measurement.index]: value,
+                        }));
+                      }}
                       placeholder="Ex.: esforço, sesta, sintoma…"
                       readOnly={readOnly}
                       type="text"
+                      value={observationOf(measurement)}
                     />
                   </td>
                   <td className="px-4 py-2 whitespace-nowrap">
