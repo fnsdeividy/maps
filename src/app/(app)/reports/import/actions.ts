@@ -54,6 +54,19 @@ function readObservations(formData: FormData): Record<number, string> {
   return observations;
 }
 
+function sanitizeObservations(
+  observations: Record<number, string>,
+): Record<number, string> {
+  const clean: Record<number, string> = {};
+  for (const [key, value] of Object.entries(observations)) {
+    const index = Number(key);
+    if (!Number.isInteger(index) || typeof value !== "string") continue;
+    const text = value.trim();
+    if (text) clean[index] = text.slice(0, 240);
+  }
+  return clean;
+}
+
 /** Índices marcados para desconsiderar na conferência. */
 function readDiscardedIndexes(formData: FormData): number[] {
   const indexes: number[] = [];
@@ -198,6 +211,8 @@ export async function setMeasurementDiscardedAction(
   sourceFileId: string,
   measurementIndex: number,
   discarded: boolean,
+  /** Observações digitadas até agora, por índice da medição (não por posição). */
+  observations?: Record<number, string>,
 ) {
   await requireUser();
   const sourceFile = await prisma.mapaSourceFile.findUnique({
@@ -213,11 +228,15 @@ export async function setMeasurementDiscardedAction(
   }
 
   const result = deserializeParseResult(sourceFile.payloadJson);
-  const measurements = result.measurements.map((measurement) =>
-    measurement.index === measurementIndex
-      ? applyMeasurementDiscard(measurement, discarded)
-      : measurement,
-  );
+  const notes = observations ? sanitizeObservations(observations) : null;
+  const measurements = result.measurements.map((measurement) => {
+    const withNote = notes
+      ? { ...measurement, observation: notes[measurement.index] }
+      : measurement;
+    return measurement.index === measurementIndex
+      ? applyMeasurementDiscard(withNote, discarded)
+      : withNote;
+  });
   await prisma.mapaSourceFile.update({
     where: { id: sourceFileId },
     data: { payloadJson: serializeParseResult({ ...result, measurements }) },

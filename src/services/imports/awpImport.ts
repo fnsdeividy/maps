@@ -235,10 +235,11 @@ export async function confirmAwpImport(input: ConfirmAwpImportInput) {
         : null;
 
   const observations = input.observations ?? {};
-  const measurementsWithNotes = result.measurements.map((measurement) => {
-    const observation = observations[measurement.index];
-    return observation ? { ...measurement, observation } : measurement;
-  });
+  // O formulário é a fonte da verdade: observação apagada na tela sai do laudo.
+  const measurementsWithNotes = result.measurements.map((measurement) => ({
+    ...measurement,
+    observation: observations[measurement.index] || undefined,
+  }));
   const measurementsForReport = applyMeasurementDiscards(
     measurementsWithNotes,
     input.discardedIndexes ?? [],
